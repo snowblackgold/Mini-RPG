@@ -1,0 +1,37 @@
+==============================================
+NAMA GIM  : Mini RPG
+DIBUAT    : Mochammad Azka Awwabi — XI RPL — SMK Brantas Karangkates
+TAHUN     : 2026
+==============================================
+CARA MAIN : Buka file index.html di browser Chrome/Firefox
+            Tidak perlu install apapun!
+
+KONTROL   : Arrow Keys       — bergerak (atas/bawah/kiri/kanan)
+            F                — serang musuh dalam jangkauan
+            E                — bicara dengan NPC
+            R                — restart (saat Game Over / Win)
+            P                — pause / lanjutkan game
+            SPACE            — mulai dari splash screen
+
+DESKRIPSI :
+  Mini RPG adalah game aksi top-down di mana kamu
+  mengendalikan karakter petualang untuk melawan tiga
+  musuh dengan perilaku berbeda. Kumpulkan potion untuk
+  memulihkan HP, kalahkan musuh untuk mendapatkan XP,
+  dan naik level hingga Level 5 untuk memenangkan game!
+
+FITUR UTAMA :
+  - 3 jenis musuh (merah, ungu, hijau) dengan kecepatan & damage berbeda
+  - Sistem level & XP — menang saat mencapai Level 5
+  - Potion (+35 HP) tersebar di peta, diambil otomatis
+  - 3 NPC dengan dialog (tekan E saat dekat)
+  - Minimap di pojok kanan atas
+  - Efek visual: screen shake, damage flash, floating text, partikel
+  - Sistem pause (tombol P)
+
+TEKNOLOGI : HTML5 Canvas + JavaScript
+            Tidak ada library eksternal
+==============================================
+Dikembangkan untuk mata pelajaran Pemrograman Gim
+SMK Jurusan RPL — Pertemuan 3 dari 3
+==============================================

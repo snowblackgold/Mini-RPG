@@ -1,0 +1,1177 @@
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Mini RPG</title>
+
+    <style>
+      body{
+        margin:0;
+        background:#111;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        height:100vh;
+      }
+
+      canvas{
+        background:#222;
+      }
+    </style>
+  </head>
+
+  <body>
+
+  <canvas id="c" width="480" height="480"></canvas>
+
+  <script>
+
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+
+  var TILE = 32;
+
+  // STATE GAME
+  var gameState = 'splash';
+
+  var player = {
+    x:100,
+    y:100,
+    r:10,
+    speed:150,
+    color:'blue',
+    hp:100,
+    maxHp:100,
+
+  xp:0,
+  maxXp:100
+  };
+
+  var npcs = [
+  {
+    x:200,
+    y:200,
+    color:'yellow',
+    text:'Halo Player!',
+    baseX:200,
+    moveOffset:0
+  },
+
+  {
+    x:350,
+    y:120,
+    color:'orange',
+    text:'Aku NPC kedua!',
+    baseX:350,
+    moveOffset:0
+  },
+
+  {
+    x:120,
+    y:380,
+    color:'cyan',
+    text:
+    `Dungeon di timur sangat berbahaya.
+    Monster di sana jauh lebih kuat.
+    Konon ada harta legendaris.
+    Banyak petualang tidak kembali.
+    Siapkan potion sebelum masuk.`,
+    baseX:120,
+    moveOffset:0
+  }
+];
+
+  var enemy = {
+    x:300,
+    y:300,
+    r:12,
+    color:'red',
+    speed:1,
+    dir:0,
+    changeDirTimer:0,
+    hp: 3
+  };
+
+  var enemy2 = {
+    x:80,
+    y:350,
+    r:12,
+    color:'purple',
+    speed:1.5,
+    hp: 3
+  };
+
+  var enemy3 = {
+  x:420,
+  y:420,
+  r:13,
+  color:'lime',
+  speed:2,
+  hp:5
+};
+
+  var keys = {};
+  var keysJP= {};
+
+  document.addEventListener('keydown', function(e){
+
+    if(
+      (gameState == 'gameover' || gameState == 'win') &&
+      (e.key == 'r' || e.key == 'R')
+    ){
+      location.reload();
+    }
+
+    if(!keys[e.key]){
+      keysJP[e.key] = true;
+    }
+
+    keys[e.key] = true;
+
+    if(e.key == 'p' || e.key == 'P'){
+      paused = !paused;
+    }
+
+    e.preventDefault();
+  });
+
+  document.addEventListener('keyup', function(e){
+    keys[e.key] = false;
+  });
+
+  var shakeTimer = 0;
+  var shakeX = 0;
+  var shakeY = 0;
+
+  var sfxHit = new Audio('assets/hit.mp3');
+  sfxHit.volume = 1;
+  sfxHit.preload = 'auto';
+  var sfxHurt = new Audio('assets/hurt.mp3');
+  sfxHurt.volume = 1;
+  sfxHurt.preload = 'auto';
+  var sfxPick = new Audio('assets/pickup.mp3');
+  var sfxWin = new Audio('assets/win.mp3');
+  sfxWin.volume = 1;
+  sfxWin.preload = 'auto';
+
+  var inventory = [
+    '🗡',
+    '🧪',
+    '🍎'
+  ];
+
+  var potions = [
+  {
+    x:150,
+    y:260,
+    active:true
+  },
+  {
+    x:380,
+    y:180,
+    active:true
+  }
+];
+
+  var level = 1;
+  var collectedItems = 0;
+  var particles = [];
+  var floatingTexts = [];
+  var hurtCooldown = 0;
+  var attackTimer = 0;
+  var damageFlash = 0;
+  var attackCooldown = 0;
+  var paused = false;
+  
+  function update(){
+
+  if(paused){
+    keysJP = {};
+    return;
+  }
+
+  if(gameState == 'win'){
+    keysJP = {};
+    return;
+  }
+
+  if(gameState == 'gameover'){
+    keysJP = {};
+    return;
+  }
+
+    for(var i=floatingTexts.length-1; i>=0; i--){
+      floatingTexts[i].y -= 0.5;
+      floatingTexts[i].life--;
+      if(floatingTexts[i].life <= 0){
+        floatingTexts.splice(i,1);
+      }
+    }
+
+    if(attackCooldown > 0){
+      attackCooldown--;
+    } 
+
+    if(attackTimer > 0){
+      attackTimer--;
+    }
+
+    if(hurtCooldown > 0){
+      hurtCooldown--;
+    }
+
+    if(damageFlash > 0){
+      damageFlash--;
+    } 
+
+  for(var i=0; i<npcs.length; i++){
+
+    npcs[i].moveOffset += 0.03;
+
+    npcs[i].x =
+      npcs[i].baseX +
+      Math.sin(npcs[i].moveOffset) * 15;
+  }
+
+    // =====================
+    // SCREEN SHAKE UPDATE
+    // =====================
+    if(shakeTimer > 0){
+
+      shakeTimer -= 0.016;
+
+      shakeX = (Math.random() - 0.5) * 6;
+      shakeY = (Math.random() - 0.5) * 6;
+
+    }else{
+
+      shakeX = 0;
+      shakeY = 0;
+    }
+
+
+    if(gameState == 'splash'){
+
+      if(keysJP[' ']){
+        gameState = 'playing';
+      }
+
+      keysJP = {};
+      return;
+    }
+
+    var dx2 = player.x - enemy2.x;
+  var dy2 = player.y - enemy2.y;
+
+  var dist2 = Math.sqrt(dx2*dx2 + dy2*dy2);
+
+  if(dist2 < 150 && dist2 > 70){
+
+    var ang2 = Math.atan2(
+      player.y - enemy2.y,
+      player.x - enemy2.x
+    );
+
+    enemy2.x += Math.cos(ang2) * enemy2.speed;
+    enemy2.y += Math.sin(ang2) * enemy2.speed;
+    // BATAS ENEMY UNGU
+    if(enemy2.x < enemy2.r) enemy2.x = enemy2.r;
+    if(enemy2.x > canvas.width - enemy2.r)
+      enemy2.x = canvas.width - enemy2.r;
+
+    if(enemy2.y < enemy2.r) enemy2.y = enemy2.r;
+    if(enemy2.y > canvas.height - enemy2.r)
+      enemy2.y = canvas.height - enemy2.r;
+      }
+
+    if(keysJP['e'] || keysJP['E']){
+    interact();
+  }
+
+    if(keys['ArrowLeft'])  player.x -= player.speed * 0.016;
+    if(keys['ArrowRight']) player.x += player.speed * 0.016;
+    if(keys['ArrowUp'])    player.y -= player.speed * 0.016;
+    if(keys['ArrowDown'])  player.y += player.speed * 0.016;
+    // BATAS PLAYER
+    if(player.x < player.r) player.x = player.r;
+    if(player.x > canvas.width - player.r)
+      player.x = canvas.width - player.r;
+
+    if(player.y < player.r) player.y = player.r;
+    if(player.y > canvas.height - player.r)
+      player.y = canvas.height - player.r;
+
+// =====================
+// ATTACK PLAYER
+// =====================
+if((keysJP['f'] || keysJP['F']) && attackCooldown <= 0){
+
+  attackTimer = 10;
+  attackCooldown = 20;
+
+  // =================
+  // HIT ENEMY MERAH
+  // =================
+  var hitDist1 = Math.sqrt(
+    (player.x - enemy.x) * (player.x - enemy.x) +
+    (player.y - enemy.y) * (player.y - enemy.y)
+  );
+
+  if(hitDist1 < 90){
+
+    enemy.hp--;
+
+  if(enemy.hp <= 0){
+
+    enemy.hp = 3;
+
+    enemy.x = Math.random() * 400;
+    enemy.y = Math.random() * 400;
+  }
+
+    sfxHit.pause();
+    sfxHit.currentTime = 0;
+    sfxHit.cloneNode().play();
+    player.xp += 20;
+
+    for(var i=0; i<15; i++){
+
+      particles.push({
+        x:enemy.x,
+        y:enemy.y,
+        vx:(Math.random()-0.5)*6,
+        vy:(Math.random()-0.5)*6,
+        life:25,
+        color:"orange"
+      });
+
+    }
+  }
+
+  // =================
+  // HIT ENEMY UNGU
+  // =================
+  var hitDist2 = Math.sqrt(
+    (player.x - enemy2.x) * (player.x - enemy2.x) +
+    (player.y - enemy2.y) * (player.y - enemy2.y)
+  );
+
+ if(hitDist2 < 90){
+
+  enemy2.hp--;
+
+  if(enemy2.hp <= 0){
+
+    enemy2.hp = 3;
+
+    enemy2.x = Math.random() * 400;
+    enemy2.y = Math.random() * 400;
+
+    player.xp += 20;
+  }
+
+    sfxHit.pause();
+    sfxHit.currentTime = 0;
+    sfxHit.cloneNode().play();
+
+    player.xp += 20;
+
+    for(var i=0; i<15; i++){
+
+      particles.push({
+        x:enemy2.x,
+        y:enemy2.y,
+        vx:(Math.random()-0.5)*6,
+        vy:(Math.random()-0.5)*6,
+        life:25
+      });
+
+    }
+  }
+}
+
+var edx = player.x - enemy.x;
+var edy = player.y - enemy.y;
+
+var edist = Math.sqrt(edx*edx + edy*edy);
+
+if(edist < 170){
+
+  var eang = Math.atan2(edy, edx);
+
+  enemy.x += Math.cos(eang) * enemy.speed;
+  enemy.y += Math.sin(eang) * enemy.speed;
+
+} else {
+
+  // jalan santai random
+  enemy.changeDirTimer--;
+
+  if(enemy.changeDirTimer <= 0){
+
+    enemy.dir = Math.random() * Math.PI * 2;
+    enemy.changeDirTimer = 60;
+  }
+
+  enemy.x += Math.cos(enemy.dir) * 0.5;
+  enemy.y += Math.sin(enemy.dir) * 0.5;
+  // BATAS ENEMY MERAH
+  if(enemy.x < enemy.r) enemy.x = enemy.r;
+  if(enemy.x > canvas.width - enemy.r)
+    enemy.x = canvas.width - enemy.r;
+
+  if(enemy.y < enemy.r) enemy.y = enemy.r;
+  if(enemy.y > canvas.height - enemy.r)
+    enemy.y = canvas.height - enemy.r;
+}
+
+    var dx = player.x - enemy.x;
+  var dy = player.y - enemy.y;
+
+  var dist = Math.sqrt(dx*dx + dy*dy);
+
+  if(dist < player.r + enemy.r && hurtCooldown <= 0){
+
+  hurtCooldown = 40;
+
+  player.hp -= 20;
+
+  shakeTimer = 0.2;
+
+    spawnFloat(
+    player.x,
+    player.y - 20,
+    '-20 HP',
+    '#ff6b6b'
+  );
+    damageFlash = 8;
+    for(var i=0; i<10; i++){
+
+    particles.push({
+      x:player.x,
+      y:player.y,
+      vx:(Math.random()-0.5)*4,
+      vy:(Math.random()-0.5)*4,
+      life:30,
+      color: '#ff6b6b'
+    });
+
+  }
+
+    if(sfxHurt.paused){
+    sfxHurt.play();
+  }
+
+    shakeTimer = 0.2;
+
+    var angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+
+    player.x += Math.cos(angle) * 30;
+    player.y += Math.sin(angle) * 30;
+  }
+
+    // ==========================
+    // COLLISION ENEMY2
+    // ==========================
+
+    var cdx = player.x - enemy2.x;
+    var cdy = player.y - enemy2.y;
+
+    var cdist = Math.sqrt(cdx*cdx + cdy*cdy);
+
+    if(cdist < player.r + enemy2.r && hurtCooldown <= 0){
+
+      hurtCooldown = 30;
+
+      player.hp -= 10;
+
+      spawnFloat(
+        player.x,
+        player.y - 20,
+        '-10 HP',
+        '#ff6b6b'
+      );
+
+      damageFlash = 8;
+
+      for(var i=0; i<10; i++){
+
+        particles.push({
+          x:player.x,
+          y:player.y,
+          vx:(Math.random()-0.5)*4,
+          vy:(Math.random()-0.5)*4,
+          life:30
+        });
+      }
+
+      if(sfxHurt.paused){
+        sfxHurt.play();
+      }
+
+      shakeTimer = 0.2;
+
+      var ang = Math.atan2(
+        player.y - enemy2.y,
+        player.x - enemy2.x
+      );
+
+      player.x += Math.cos(ang) * 25;
+      player.y += Math.sin(ang) * 25;
+    }
+
+    // =====================
+    // ENEMY 3 CHASE PLAYER
+    // =====================
+
+    var ex = player.x - enemy3.x;
+    var ey = player.y - enemy3.y;
+
+    var ed = Math.sqrt(ex*ex + ey*ey);
+
+    if(ed < 160){
+
+      var ang3 = Math.atan2(
+        player.y - enemy3.y,
+        player.x - enemy3.x
+      );
+
+      enemy3.x += Math.cos(ang3) * enemy3.speed;
+      enemy3.y += Math.sin(ang3) * enemy3.speed;
+      // BATAS ENEMY HIJAU
+      if(enemy3.x < enemy3.r) enemy3.x = enemy3.r;
+      if(enemy3.x > canvas.width - enemy3.r)
+        enemy3.x = canvas.width - enemy3.r;
+
+      if(enemy3.y < enemy3.r) enemy3.y = enemy3.r;
+      if(enemy3.y > canvas.height - enemy3.r)
+        enemy3.y = canvas.height - enemy3.r;
+    }
+
+// ==========================
+// COLLISION ENEMY3
+// ==========================
+
+var dx3 = player.x - enemy3.x;
+var dy3 = player.y - enemy3.y;
+
+var dist3 = Math.sqrt(dx3*dx3 + dy3*dy3);
+
+if(dist3 < player.r + enemy3.r && hurtCooldown <= 0){
+
+  hurtCooldown = 35;
+
+  player.hp -= 15;
+
+  spawnFloat(
+    player.x,
+    player.y - 20,
+    '-15 HP',
+    '#ff6b6b'
+  );
+
+  damageFlash = 8;
+
+  if(sfxHurt.paused){
+    sfxHurt.play();
+  }
+
+  shakeTimer = 0.2;
+
+  var knock = Math.atan2(
+    player.y - enemy3.y,
+    player.x - enemy3.x
+  );
+
+  player.x += Math.cos(knock) * 28;
+  player.y += Math.sin(knock) * 28;
+}
+
+  if(player.hp <= 0){
+
+  player.hp = 0;
+
+  sfxHit.pause();
+  sfxHurt.pause();
+
+  gameState = 'gameover';
+}
+
+  if(player.xp >= player.maxXp){
+
+    level++;
+
+    player.xp = 0;
+
+    enemy.speed += 0.5;
+    enemy2.speed += 0.5;
+
+    player.maxXp += 50;
+
+    // MENANG SAAT LEVEL 5
+    if(level >= 5){
+
+      sfxHit.pause();
+      sfxHurt.pause();
+
+      sfxWin.currentTime = 0;
+      sfxWin.play();
+
+      gameState = 'win';
+
+      return;
+    }
+  }
+
+   
+
+  for(var i=particles.length-1; i>=0; i--){
+
+    particles[i].x += particles[i].vx;
+    particles[i].y += particles[i].vy;
+
+    particles[i].life--;
+
+    if(particles[i].life <= 0){
+      particles.splice(i,1);
+    }
+  }
+
+  // =====================
+// PICKUP POTION
+// =====================
+for(var i=0; i<potions.length; i++){
+
+  if(!potions[i].active) continue;
+
+  var pdx = player.x - potions[i].x;
+  var pdy = player.y - potions[i].y;
+
+  var pdist = Math.sqrt(pdx*pdx + pdy*pdy);
+
+  if(pdist < 20){
+
+      potions[i].active = false;
+      collectedItems++;
+      if(collectedItems % 3 == 0){
+        player.speed *= 1.1;
+      }
+
+      player.hp += 35;
+
+      if(player.hp > player.maxHp){
+        player.hp = player.maxHp;
+      }
+
+      spawnFloat(
+        player.x,
+        player.y - 20,
+        '+35 HP',
+        '#43e97b'
+      );
+
+       for(var j=0; j<15; j++){
+
+        particles.push({
+          x:potions[i].x,
+          y:potions[i].y,
+          vx:(Math.random()-0.5)*5,
+          vy:(Math.random()-0.5)*5,
+          life:30,
+          color:'#43e97b'
+        });
+      }
+
+      sfxPick.currentTime = 0;
+      sfxPick.play();
+    }
+  }
+  keysJP = {};
+
+  }
+
+  function interact(){
+
+    for(var i = 0; i < npcs.length; i++){
+
+      var dx = player.x - npcs[i].x;
+      var dy = player.y - npcs[i].y;
+
+      var dist = Math.sqrt(dx*dx + dy*dy);
+
+      if(dist < 70){
+
+        alert(npcs[i].text);
+
+      }
+    }
+  }
+
+  function spawnFloat(x, y, text, color){
+
+    floatingTexts.push({
+      x:x,
+      y:y,
+      text:text,
+      color:color,
+      life:60
+    });
+
+  }
+
+  function render(){
+
+    ctx.save();
+
+    if(shakeTimer > 0){
+      ctx.translate(shakeX, shakeY);
+    }
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+   // =====================
+  // SPLASH SCREEN
+  // =====================
+  if(gameState == 'splash'){
+
+    // background gelap
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.textAlign = 'center';
+
+    // Judul
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 42px Arial';
+    ctx.fillText(
+      'MINI RPG',
+      canvas.width / 2,
+      130
+    );
+
+    // Garis dekorasi
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(120, 155);
+    ctx.lineTo(360, 155);
+    ctx.stroke();
+
+    // Deskripsi
+    ctx.font = '18px Arial';
+    ctx.fillStyle = '#dddddd';
+
+    ctx.fillText(
+      'Kalahkan musuh dan capai Level 5!',
+      canvas.width / 2,
+      210
+    );
+
+    // Kontrol
+    ctx.font = '20px Arial';
+
+    ctx.fillText(
+      'F = Attack',
+      canvas.width / 2,
+      270
+    );
+
+    ctx.fillText(
+      'E = Talk NPC',
+      canvas.width / 2,
+      305
+    );
+
+    ctx.fillText(
+      'Arrow Keys = Move',
+      canvas.width / 2,
+      340
+    );
+
+    ctx.fillText(
+      'P = Pause',
+      canvas.width / 2,
+      375
+    );
+
+    // Tulisan berkedip
+    var blink =
+      0.5 +
+      0.5 * Math.abs(Math.sin(Date.now()/400));
+
+    ctx.fillStyle =
+      'rgba(67,233,123,' + blink + ')';
+
+    ctx.font = 'bold 22px Arial';
+
+    ctx.fillText(
+      'Tekan SPACE untuk mulai',
+      canvas.width / 2,
+      430
+    );
+
+    ctx.restore();
+    return;
+  }
+
+    // =====================
+    // GAME OVER
+    // =====================
+    if(gameState == 'gameover'){
+
+      ctx.fillStyle = 'red';
+      ctx.font = '40px Arial';
+      ctx.fillText('GAME OVER', 110, 220);
+
+      ctx.font = '20px Arial';
+      ctx.fillText('Tekan R untuk restart', 120, 270);
+
+      ctx.restore();
+      return;
+    }
+
+    // =====================
+    // WIN
+    // =====================
+    if(gameState == 'win'){
+
+      ctx.fillStyle = 'lime';
+      ctx.font = '40px Arial';
+      ctx.fillText('YOU WIN!', 130, 220);
+
+      ctx.font = '20px Arial';
+      ctx.fillText('Tekan R untuk restart', 120, 270);
+
+      ctx.restore();
+      return;
+    }
+
+    // =====================
+    // PAUSE SCREEN
+    // =====================
+    if(paused){
+
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      ctx.fillStyle = 'white';
+      ctx.font = '40px Arial';
+      ctx.textAlign = 'center';
+
+      ctx.fillText('PAUSED', canvas.width/2, 220);
+
+      ctx.font = '18px Arial';
+      ctx.fillText('Tekan P untuk lanjut', canvas.width/2, 260);
+
+      ctx.restore();
+      return;
+    }
+
+    // =====================
+    // MINI MAP
+    // =====================
+
+    var mapX = 360;
+    var mapY = 10;
+    var scale = 3;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(mapX, mapY, 110, 110);
+
+    // player
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(
+      mapX + player.x / TILE * scale,
+      mapY + player.y / TILE * scale,
+      4,
+      4
+    );
+
+    // enemy merah
+    ctx.fillStyle = 'red';
+    ctx.fillRect(
+      mapX + enemy.x / TILE * scale,
+      mapY + enemy.y / TILE * scale,
+      4,
+      4
+    );
+
+    // enemy ungu
+    ctx.fillStyle = 'purple';
+    ctx.fillRect(
+      mapX + enemy2.x / TILE * scale,
+      mapY + enemy2.y / TILE * scale,
+      4,
+      4
+    );
+
+    // enemy hijau
+    ctx.fillStyle = 'lime';
+    ctx.fillRect(
+      mapX + enemy3.x / TILE * scale,
+      mapY + enemy3.y / TILE * scale,
+      4,
+      4
+    );
+
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = player.color;
+
+    ctx.fillStyle = player.color;
+
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+  // Enemy 2
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = '#9b59b6';
+
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = '#9b59b6';
+
+  ctx.fillStyle = enemy2.color;
+
+  ctx.beginPath();
+  ctx.arc(enemy2.x, enemy2.y, enemy2.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Enemy 3
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = 'lime';
+
+  ctx.fillStyle = enemy3.color;
+
+  ctx.beginPath();
+  ctx.arc(enemy3.x, enemy3.y, enemy3.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+
+  // Bubble ! musuh ungu
+    var bub2 =
+      0.5 +
+      0.5 * Math.abs(Math.sin(Date.now()/500 + 1));
+
+    ctx.fillStyle =
+      'rgba(255,255,255,' + bub2 + ')';
+
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'center';
+
+    ctx.fillText(
+      '!',
+      enemy2.x,
+      enemy2.y - enemy2.r - 10
+    );
+
+  // Enemy 1
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = '#c0392b';
+
+  ctx.fillStyle = enemy.color;
+
+  ctx.beginPath();
+  ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Bubble ! musuh merah
+    var bub1 =
+      0.5 +
+      0.5 * Math.abs(Math.sin(Date.now()/500));
+
+    ctx.fillStyle =
+      'rgba(255,255,255,' + bub1 + ')';
+
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'center';
+
+    ctx.fillText(
+      '!',
+      enemy.x,
+      enemy.y - enemy.r - 10
+    );
+
+    // =====================
+    // POTIONS
+    // =====================
+    for(var i=0; i<potions.length; i++){
+
+      if(!potions[i].active) continue;
+
+      var kp = 0.7 + 0.3 * Math.sin(Date.now()/300);
+
+      ctx.globalAlpha = kp;
+
+      ctx.fillStyle = '#43e97b';
+      ctx.font = 'bold 18px Arial';
+      ctx.textAlign = 'center';
+
+      ctx.fillText(
+        'P',
+        potions[i].x,
+        potions[i].y
+      );
+        ctx.globalAlpha = 1;
+    }
+
+    // NPC
+    for(var i=0; i<npcs.length; i++){
+
+    ctx.fillStyle = npcs[i].color;
+
+    ctx.beginPath();
+    ctx.arc(npcs[i].x, npcs[i].y, 10, 0, Math.PI*2);
+    ctx.fill();
+
+    // Bubble '?' berkedip
+    var bub =
+      0.5 +
+      0.5 * Math.abs(Math.sin(Date.now()/600 + i));
+
+    ctx.fillStyle =
+      'rgba(255,255,255,' + bub + ')';
+
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center';
+
+    ctx.fillText(
+      '?',
+      npcs[i].x,
+      npcs[i].y - 18
+    );
+  }
+      // EFEK ATTACK
+  if(attackTimer > 0){
+
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.arc(
+      player.x,
+      player.y,
+      40,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+  }
+  
+    var ratio = player.hp / player.maxHp;
+
+  // Background bar
+  ctx.fillStyle = '#444';
+  ctx.fillRect(12, 12, 160, 18);
+
+  // Warna adaptif
+  ctx.fillStyle =
+    ratio > 0.6 ? '#43e97b' :
+    ratio > 0.3 ? '#ffd166' :
+                  '#ff6b6b';
+
+  // HP isi
+  ctx.fillRect(12, 12, 160 * ratio, 18);
+
+  // Text HP
+  ctx.textAlign = 'left';
+  ctx.font = '16px Arial';
+
+  // Text HP
+  ctx.fillStyle = 'white';
+  ctx.fillText('HP: ' + player.hp, 20, 25);
+
+  ctx.fillText('Inventory:', 12, 50);
+
+  var xpRatio = player.xp / player.maxXp;
+
+  // Background XP
+  ctx.fillStyle = '#333';
+  ctx.fillRect(12, 40, 160, 10);
+
+  // Isi XP
+  ctx.fillStyle = 'cyan';
+  ctx.fillRect(12, 40, 160 * xpRatio, 10);
+
+  // Text XP
+  ctx.fillStyle = 'white';
+  ctx.fillText('XP', 210, 48);
+  ctx.fillText('LEVEL: ' + level, 12, 80);
+
+  // PARTICLES
+  for(var i=0; i<particles.length; i++){
+
+    ctx.fillStyle = particles[i].color || 'white';
+
+    ctx.beginPath();
+    ctx.arc(
+      particles[i].x,
+      particles[i].y,
+      2,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  // INVENTORY
+  for(var i=0; i<inventory.length; i++){
+
+    ctx.fillText(
+      inventory[i],
+      90 + i * 30,
+      50
+    );
+  } 
+
+    // FLASH DAMAGE
+  if(damageFlash > 0){
+
+    ctx.fillStyle = 'rgba(255,0,0,0.25)';
+    ctx.fillRect(
+      -shakeX,
+      -shakeY,
+      canvas.width,
+      canvas.height
+    );
+  }
+
+  // FLOATING TEXT
+  for(var i=0; i<floatingTexts.length; i++){
+
+    ctx.fillStyle = floatingTexts[i].color;
+
+    ctx.font = '14px Arial';
+
+    ctx.fillText(
+      floatingTexts[i].text,
+      floatingTexts[i].x,
+      floatingTexts[i].y
+    );
+  }
+
+  ctx.restore();
+  } 
+
+
+  function loop(){
+
+    update();
+    render();
+
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+
+  </script>
+
+  </body>
+  </html>
